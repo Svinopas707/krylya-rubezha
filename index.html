@@ -526,6 +526,10 @@ body.cockpit-view #flight-readout{bottom:27%}
 @media(max-height:420px) and (orientation:landscape){#flight-readout{bottom:16px}#race-roadbook svg{width:40px;height:37px}}
 #race-roadbook .brake-advice{color:#ffcb98}
 #race-exit-info{color:#a7e8d9}
+
+#pilot-callsign{padding:4px 7px;background:#201f32ec;color:#ffcb98;border:1px solid #6d5872;font-size:10px}
+#flight-telemetry{flex-wrap:wrap;max-width:70%}
+@media(max-width:600px){#pilot-callsign{font-size:8px;padding:3px 4px}}
 </style>
 </head>
 <body>
@@ -614,7 +618,6 @@ body.cockpit-view #flight-readout{bottom:27%}
 
       <div class="ad-offers" id="ad-offers" hidden>
         <button id="ad-supply" class="text-button" type="button">Ремнабор за просмотр</button>
-        <button id="ad-credit" class="text-button" type="button">120 жетонов за просмотр</button>
         <button id="ad-boost" class="text-button" type="button">+50% к награде за просмотр</button>
       </div>
       <p class="hangar-line" id="boost-state"></p>
@@ -661,7 +664,7 @@ body.cockpit-view #flight-readout{bottom:27%}
   <div id="flight-telemetry" aria-label="Параметры полёта" hidden>
 
     <span class="telemetry-speed"><strong id="flight-speed">0</strong> км/ч</span><strong id="brake-state" hidden>Тормоз</strong>
-    <span id="cloud-guide" hidden></span>
+    <span id="pilot-callsign" hidden></span><span id="cloud-guide" hidden></span>
   </div>
   <div id="notice" role="status" hidden></div>
   <div id="supplies" aria-label="Расходники" hidden><button type="button" id="use-repair"></button><button type="button" id="use-flare"></button></div>
@@ -2175,7 +2178,12 @@ const paintSets=[
   ["Лесник","Заря"],["Гроза","Кобальт"],["Крапива","Стрекоза"],
   ["Базальт","Тигр"],["Лунный иней","Затмение"],["Лагуна","Северное сияние"]
 ];
+
 const catalog={
+  decals:[{name:"Чистый борт",cost:0},{name:"Двойная полоса",cost:160},{name:"Молнии",cost:0},{name:"Горячие шевроны",cost:0}],
+  insignia:[{name:"Без эмблемы",cost:0},{name:"Компас",cost:180},{name:"Северная звезда",cost:0},{name:"Коготь",cost:0}],
+  callsign:[{name:"Без позывного",cost:0},{name:"Вираж",cost:110},{name:"Гром",cost:0},{name:"Фантом",cost:0}],
+
   engineFx:[{name:"Факел",hex:"ff854e",cost:0},{name:"Ион",hex:"61d9fa",cost:240},{name:"Аметист",hex:"cc8dff",cost:360},{name:"Белый жар",hex:"ffe397",cost:480}],
   trailFx:[{name:"Конденсат",hex:"dfd9e3",cost:0},{name:"Полярный след",hex:"90e7e1",cost:210},{name:"Малиновый шлейф",hex:"ff8ab7",cost:310},{name:"Искры",hex:"ffd082",cost:450}],
   shotFx:[{name:"Янтарные",hex:"fff4bd",cost:0},{name:"Мятные",hex:"a7ffe3",cost:220},{name:"Горячий коралл",hex:"ff738a",cost:330},{name:"Электрик",hex:"91baff",cost:440}],
@@ -2187,7 +2195,7 @@ const catalog={
     {name:"Кувалда",cost:760,turn:2.55,speed:548,damage:93,ground:170,detail:"Удар по укреплениям. Медленно доворачивает за самолётом."}]
 };
 const fxColors=Object.fromEntries(["engineFx","trailFx","shotFx"].map(kind=>[kind,catalog[kind].map(item=>rgb(item.hex))]));
-const defaultKit=()=>({engineFx:0,trailFx:0,shotFx:0,gun:0,rocket:0});
+const defaultKit=()=>({engineFx:0,trailFx:0,shotFx:0,decals:0,insignia:0,callsign:0,gun:0,rocket:0});
 const paintLabel=(model,paint)=>paint<2?["Сланец","Янтарь"][paint]:paintSets[model][paint-2];
 const fittedGun=()=>catalog.gun[frameKit.gun];
 const fittedRocket=()=>catalog.rocket[frameKit.rocket];
@@ -2329,7 +2337,7 @@ function cleanProgress(saved){
   result.armor=access.armor&&saved.armor===true;
   result.bonusRuns=Math.min(1,count(saved.bonusRuns));
   if(typeof saved.adClaims?.date==="string"&&/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(saved.adClaims.date)){
-    result.adClaims={date:saved.adClaims.date,credit:Math.min(3,count(saved.adClaims.credit)),boost:Math.min(2,count(saved.adClaims.boost)),repair:Math.min(2,count(saved.adClaims.repair))};
+    result.adClaims={date:saved.adClaims.date,boost:Math.min(2,count(saved.adClaims.boost)),repair:Math.min(2,count(saved.adClaims.repair))};
   }
   return result;
 }
@@ -2467,8 +2475,12 @@ function paintOwned(id,model=preview.model){
 }
 function adDaily(){
   const date=dayKey();
-  if(progress.adClaims?.date!==date)progress.adClaims={date,credit:0,boost:0,repair:0};
+  if(progress.adClaims?.date!==date)progress.adClaims={date,boost:0,repair:0};
   return progress.adClaims;
+}
+
+function cosmeticByAd(kind,id){
+  return id>=2&&id<=3&&["paint","engineFx","trailFx","shotFx","decals","insignia","callsign"].includes(kind);
 }
 function catalogGroup(kind,title,entries,selected,detail){
   const group=document.createElement("section"), heading=document.createElement("h3");
@@ -2480,7 +2492,7 @@ function catalogGroup(kind,title,entries,selected,detail){
     button.setAttribute("aria-pressed",id===selected);
     strong.textContent=entry.name;
     if(entry.hex)strong.style.color="#"+entry.hex;
-    small.textContent=entry.active?"Установлено":entry.owned?"Открыто":entry.cost===0?"За первый финиш":entry.cost+" жет.";
+    small.textContent=entry.active?"Установлено":entry.owned?"Открыто":cosmeticByAd(kind,id)?"За просмотр":entry.cost===0?"За первый финиш":entry.cost+" жет.";
     button.append(strong,small);options.append(button);
   }
   if(detail){
@@ -2488,8 +2500,13 @@ function catalogGroup(kind,title,entries,selected,detail){
   }
   const entry=entries[selected], action=document.createElement("button");
   action.type="button";action.className="text-button catalog-action";action.dataset.acquire=kind+":"+selected;
-  action.disabled=entry.active||!entry.owned&&(entry.cost===0||progress.credits<entry.cost);
-  action.textContent=entry.active?"Установлено":entry.owned?"Установить":entry.cost===0?"Откроется после финиша":"Купить и установить · "+entry.cost+" жет.";
+
+  const adLocked=!entry.owned&&cosmeticByAd(kind,selected),videoReady=adLocked&&rewardAvailable();
+  action.disabled=entry.active||(adLocked?!videoReady:!entry.owned&&(entry.cost===0||progress.credits<entry.cost));
+  action.textContent=entry.active?"Установлено":entry.owned?"Установить":adLocked?
+    videoReady?"Открыть за просмотр":"Реклама недоступна":
+    entry.cost===0?"Откроется после финиша":"Купить и установить · "+entry.cost+" жет.";
+
   group.append(action);
   $("catalog-list").append(group);
   return group;
@@ -2513,7 +2530,9 @@ function refreshHangar(){
   $("catalog-supply").hidden=catalogTab!=="supply";
   $("catalog-refit").hidden=catalogTab!=="refit";
   if(catalogTab==="refit")refreshRefits();
-  $("preview-name").textContent=spec.name+" · "+paintLabel(preview.model,preview.paint);
+
+  const call=catalog.callsign[preview.kit.callsign];
+  $("preview-name").textContent=spec.name+" · "+paintLabel(preview.model,preview.paint)+(preview.kit.callsign?" · «"+call.name+"»":"");
   if(catalogTab==="airframe"){
     const group=catalogGroup("model","Лётный парк",profiles.map((p,id)=>({...p,owned:modelOwned(id),active:id===progress.model})),preview.model,spec.detail+(!modelOwned(preview.model)?" Чтобы открыть в игре: "+achievementDetails[preview.model]:""));
     const stats=document.createElement("div");stats.className="catalog-stats";
@@ -2524,7 +2543,7 @@ function refreshHangar(){
   }
   if(catalogTab==="cosmetic"){
 
-    const styles=[["paint","Окраска"],["engineFx","Форсаж"],["trailFx","Крылья"],["shotFx","Огонь"]];
+    const styles=[["paint","Окраска"],["engineFx","Форсаж"],["trailFx","Крылья"],["shotFx","Огонь"],["decals","Наклейки"],["insignia","Эмблема"],["callsign","Позывной"]];
     const options=document.createElement("nav");options.className="cosmetic-tabs";options.setAttribute("aria-label","Внешний вид");
     for(const [kind,title] of styles){
       const button=document.createElement("button");button.type="button";button.className="text-button";
@@ -2557,9 +2576,7 @@ function refreshHangar(){
   $("ad-offers").hidden=!rewardAvailable();
   $("ad-supply").hidden=!rewardAvailable()||ads.repair>=2||progress.inventory.repair>=12;
 
-  $("ad-credit").hidden=ads.credit>=3;
   $("ad-boost").hidden=ads.boost>=2||progress.bonusRuns>0;
-  $("ad-credit").textContent="120 жетонов за просмотр · "+(3-ads.credit)+" из 3";
   $("ad-boost").textContent="Усилитель +50% за просмотр · "+(2-ads.boost)+" из 2";
   $("boost-state").textContent=progress.bonusRuns?"Усилитель готов · +50% к награде следующего зачтённого вылета":"Усилитель действует на один зачтённый вылет, трассу или серию волн.";
 }
@@ -2596,7 +2613,7 @@ $("catalog-refit").addEventListener("click",event=>{
 });
 $("refit-route").addEventListener("click",()=>openCampaign(Math.floor(campaignUnlocked()/6)));
 $("campaign-refit").addEventListener("click",openRefits);
-function catalogClick(event){
+async function catalogClick(event){
 
   const style=event.target.closest("[data-style]");
   if(style&&!adBusy){
@@ -2616,16 +2633,31 @@ function catalogClick(event){
   }
   const owned=kind==="model"?modelOwned(id):kind==="paint"?paintOwned(id):id===0||Boolean(progress.owned[itemKey(kind,id)]);
   const cost=kind==="model"?profiles[id].cost:kind==="paint"?id<2?0:250+preview.model*35+(id===3?180:0):catalog[kind][id].cost;
+
+  const byAd=!owned&&cosmeticByAd(kind,id),model=preview.model;
   if(!owned){
-    if(!cost||progress.credits<cost)return;
-    progress.credits-=cost;
-    progress.owned[kind==="paint"?skinKey(preview.model,id):itemKey(kind,id)]=true;
+    if(byAd){
+      if(!rewardAvailable())return;
+      const owner=progress,reward=await displayAd("rewarded");
+      if(owner!==progress)return;
+      if(reward?.rendered!==true||reward.reward!==true){
+        if(panel==="hangar")$("hangar-message").textContent="Просмотр не завершён или реклама недоступна.";
+        return;
+      }
+    }else{
+      if(!cost||progress.credits<cost)return;
+      progress.credits-=cost;
+    }
+    progress.owned[kind==="paint"?skinKey(model,id):itemKey(kind,id)]=true;
   }
   if(kind==="model"){progress.model=id;progress.paint=progress.skins[id]||0;}
-  else if(kind==="paint"){progress.skins[preview.model]=id;if(progress.model===preview.model)progress.paint=id;}
-  else progress.kits[preview.model]={...kitFor(preview.model),[kind]:id};
-  $("hangar-message").textContent=owned?"Установлено":"Покупка сохранена";
-  persistProgress();refreshHangar();
+  
+  else if(kind==="paint"){progress.skins[model]=id;if(progress.model===model)progress.paint=id;}
+  else progress.kits[model]={...kitFor(model),[kind]:id};
+  persistProgress();
+  if(panel!=="hangar")return;
+  $("hangar-message").textContent=owned?"Установлено":byAd?"Открыто и установлено":"Покупка сохранена";
+  refreshHangar();
   $("catalog-list").querySelector('[data-pick="'+kind+":"+id+'"]')?.focus({preventScroll:true});
 }
 function refreshRecords(){
@@ -4639,10 +4671,10 @@ async function reviveByAd(){
   if(!reward?.rendered)$("ad-revive").hidden=true;
 }
 
-const adLimits={credit:3,boost:2,repair:2};
+const adLimits={boost:2,repair:2};
 async function offerByAd(kind){
   const claims=adDaily();
-  if(panel!=="hangar"||adBusy||claims[kind]>=adLimits[kind]||kind==="boost"&&progress.bonusRuns||kind==="repair"&&progress.inventory.repair>=12)return;
+  if(!Object.hasOwn(adLimits,kind)||panel!=="hangar"||adBusy||claims[kind]>=adLimits[kind]||kind==="boost"&&progress.bonusRuns||kind==="repair"&&progress.inventory.repair>=12)return;
   const reward=await displayAd("rewarded");
   if(reward?.rendered!==true||reward.reward!==true){
     $("hangar-message").textContent="Просмотр не завершён или реклама недоступна.";
@@ -4650,9 +4682,8 @@ async function offerByAd(kind){
   }
   const current=adDaily();current[kind]++;
   if(kind==="repair")progress.inventory.repair++;
-  if(kind==="credit")progress.credits+=120;
   if(kind==="boost")progress.bonusRuns=1;
-  $("hangar-message").textContent={credit:"Начислено 120 жетонов",boost:"Усилитель активирован",repair:"Получен ремнабор"}[kind];
+  $("hangar-message").textContent=kind==="boost"?"Усилитель активирован":"Получен ремнабор";
   persistProgress();refreshHangar();
 }
 async function nextMission(){
@@ -5123,6 +5154,57 @@ function drawEffects(c,a,scale,cockpit,model){
   gl.drawArrays(gl.LINES,points,count-points);
 }
 const marks=new Float32Array(16),lotMarks=new Float32Array(12);
+
+const markingMeshes=new Map();
+const stencil={
+  decals:[
+    null,
+    {color:"e4e6d9",pattern:["01110","11111","00000","01110","11111"]},
+    {color:"74e6e2",pattern:["00110","01100","11110","00110","01100","01000"]},
+    {color:"ffc486",pattern:["10001","11011","01110","00000","11011","01110"]}
+  ],
+  insignia:[
+    null,
+    {color:"f4da98",pattern:["0001000","0011100","0110110","1101011","0110110","0011100","0001000"]},
+    {color:"a9e3fa",pattern:["1000001","0101010","0011100","0111110","0011100","0101010","1000001"]},
+    {color:"f7a087",pattern:["1101011","1101011","1101011","1101011","0110010","0011010","0001100"]}
+  ]
+};
+function playerMarking(model,kind,id){
+  const key=model+"/"+kind+"/"+id;
+  if(markingMeshes.has(key))return markingMeshes.get(key);
+  const {color,pattern}=stencil[kind][id],shade=rgb(color),geometry=playerFrames[model][0].vertices;
+  const verts=[];
+  function surface(x,z){
+    let height=-Infinity;
+    for(let i=0;i<geometry.length;i+=30){
+      const ax=geometry[i],az=geometry[i+2],bx=geometry[i+10]-ax,bz=geometry[i+12]-az,cx=geometry[i+20]-ax,cz=geometry[i+22]-az;
+      const det=bx*cz-bz*cx;
+      if(Math.abs(det)<.001)continue;
+      const u=((x-ax)*cz-(z-az)*cx)/det,v=(bx*(z-az)-bz*(x-ax))/det;
+      if(u<-.001||v<-.001||u+v>1.001)continue;
+      const y=geometry[i+1]*(1-u-v)+geometry[i+11]*u+geometry[i+21]*v;
+      height=Math.max(height,y);
+    }
+    return height;
+  }
+  const wing=kind==="insignia";
+  const cell=wing?.61:.51,centres=wing?[[13.2,-7.3],[-13.2,-7.3]]:[[1.47,13.2],[-1.47,13.2]];
+  for(const [x,z] of centres){
+    for(const [j,row] of pattern.entries())for(let i=0;i<row.length;i++){
+      if(row[i]!=="1")continue;
+      const u=(i-row.length*.5)*cell,v=(j-pattern.length*.5)*cell;
+      const quad=[[u,v],[u+cell,v],[u+cell,v+cell],[u,v+cell]].map(([dx,dz])=>{
+        const [px,,pz]=playerShape([x+dx*(wing?1:.63),0,z-dz],model);
+        return [px,surface(px,pz)+.135,pz];
+      });
+      if(!quad.every(p=>Number.isFinite(p[1])))continue;
+      for(const i of [0,1,2,0,2,3])verts.push(...quad[i],0,1,0,...shade,1);
+    }
+  }
+  const frame=modelBuffer(verts);markingMeshes.set(key,frame);
+  return frame;
+}
 function render(){
   const c=sceneCamera=getCamera(), inHangar=panel==="hangar";
   const model=inHangar?preview.model:frameProfile, paint=inHangar?preview.paint:framePaint;
@@ -5150,7 +5232,11 @@ function render(){
   const cockpit=activeView===2?t:oldView===2?1-t:0;
   const scale=1+top*3.45;
   if(cockpit<.74){
+
     drawModel(playerFrames[model][paint],jet.p,a,scale,true);
+    const kit=inHangar?preview.kit:frameKit;
+    if(kit.decals)drawModel(playerMarking(model,"decals",kit.decals),jet.p,a,scale,false);
+    if(kit.insignia)drawModel(playerMarking(model,"insignia",kit.insignia),jet.p,a,scale,false);
     if(sortie?.index!==RACE)rails.forEach((cool,i)=>{if(cool===0)drawModel(rocketFrame,local(mul(playerShape(railPositions[i],model),scale),jet.p,a),a,scale,false);});
   }
   for(const m of [...missiles,...incoming]){
@@ -5991,7 +6077,7 @@ for(const name of ["engine","cooling","repair","flare"])$("buy-"+name).addEventL
 for(const name of ["repair","flare"])$("use-"+name).addEventListener("click",()=>useSupply(name));
 $("ad-revive").addEventListener("click",reviveByAd);
 
-for(const [id,kind] of [["ad-supply","repair"],["ad-credit","credit"],["ad-boost","boost"]])$(id).addEventListener("click",()=>offerByAd(kind));
+for(const [id,kind] of [["ad-supply","repair"],["ad-boost","boost"]])$(id).addEventListener("click",()=>offerByAd(kind));
 $("open-missions").addEventListener("click",()=>openTitle(true));
 $("open-canyon").addEventListener("click",()=>openTitle(true,"canyon"));
 $("close-missions").addEventListener("click",()=>openTitle(false));
@@ -6080,7 +6166,13 @@ function status(){
   const slow=playing&&braking(),powered=playing&&!slow&&(input.mouseBoost||input.touchBoost||input.keys.has("shift"));
   $("mouse-boost").setAttribute("aria-pressed",powered);
   $("touch").querySelector("[data-control=brake]").setAttribute("aria-pressed",slow);
+
   $("flight-telemetry").hidden=!playing;
+  const call=$("pilot-callsign"),callId=frameKit.callsign;
+  call.hidden=!playing||!callId;
+  if(playing&&callId&&call.dataset.id!==String(callId)){
+    call.textContent="«"+catalog.callsign[callId].name+"»";call.dataset.id=callId;
+  }
   $("brake-state").hidden=!slow&&airBrake<.18;
   const textSpeed=String(Math.round(jet.speed*3.6));
   if(playing&&$("flight-speed").textContent!==textSpeed)$("flight-speed").textContent=textSpeed;
