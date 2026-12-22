@@ -2262,6 +2262,18 @@ async function flushProgress(){
     if(result?.success===false)showSaveProblem(result.reason);
   }catch{showSaveProblem();}
 }
+const stepHit=name=>{try{
+  if(!platform)return;const key="krylya-step-"+name;if(localStorage.getItem(key))return;localStorage.setItem(key,"1");
+  fetch("https://game-steps.svinopas707.workers.dev"+"/hit?g=krylya&s="+name,{method:"POST",mode:"no-cors",keepalive:true,credentials:"omit",referrerPolicy:"origin"}).catch(()=>{});
+}catch{}};
+let stepSeconds=0;
+setInterval(()=>{try{
+  if(!ready||document.hidden)return;
+  const today=new Date().toISOString().slice(0,10),first=localStorage.getItem("krylya-first-day");
+  if(!first)localStorage.setItem("krylya-first-day",today);else if(first!==today)stepHit("day2");
+  if(!playing)return;stepSeconds+=1;
+  for(const m of [1,3,5,10,30])if(stepSeconds===m*60)stepHit("min"+m);
+}catch{}},1000);
 async function connectPlatform(){
   if(location.protocol!=="https:"||window.parent===window)return null;
   const loaded=await new Promise(resolve=>{
@@ -2280,6 +2292,7 @@ async function displayAd(kind){
   try{
     if(!await ad.canShow())return null;
     const outcome=await ad.show();
+    if(kind==="rewarded"&&outcome?.reward)stepHit("ad");
     if(kind==="rewarded"&&outcome?.rendered)lastInterstitial=Math.max(lastInterstitial,Date.now()-45000);
     return outcome;
   }catch{return null;}
@@ -4062,6 +4075,7 @@ function startFreeFlight(){
   setNotice("Свободный полёт · пауза для выхода",3.2);
 }
 function beginFlight(blend){
+  stepHit("start");
   $("pause-free").hidden=!!sortie;
   playing=true;document.body.classList.add("playing");
   document.body.classList.toggle("race",sortie?.index===RACE);
@@ -4090,6 +4104,7 @@ function openTitle(missions=false,region="lake"){
   updateAudio();
 }
 function openHangar(){
+  stepHit("hangar");
   openTitle(false);
   panel="hangar";preview.model=progress.model;preview.paint=progress.paint;preview.kit={...kitFor(preview.model)};catalogTab="airframe";cosmeticTab="paint";
   $("brief").hidden=true;$("hangar").hidden=$("preview-label").hidden=false;
@@ -4207,6 +4222,8 @@ function finishSortie(success,reason){
   if(!sortie||sortie.result!==null)return;
   const s=sortie;
   s.result=success;playing=false;panel="afterflight";
+  stepHit(s.index===RACE?"race":s.index===WAVES?"waves":success?"win1":"fail1");
+  if(success&&s.contract){const n=s.contract.index+1;if(n>=3)stepHit("win3");if(n>=10)stepHit("win10");if(n>=30)stepHit("win30");}
   savesFor(s);
   settleRewards(s,success);
   countTrial(s);
@@ -6780,6 +6797,7 @@ async function boot(){
   document.querySelectorAll("[data-sortie]").forEach(button=>button.disabled=false);
   $("loading").hidden=true;
   try{platform?.gameStarted();}catch{}
+  stepHit("open");
   requestAnimationFrame(tick);
   void loadOtherMaps();
 }
