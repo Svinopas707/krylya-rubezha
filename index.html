@@ -2083,7 +2083,8 @@ function updateDailyBrief(){
   const rule=dailyRule(),d=progress.daily,available=!d.claimed&&d.count>=rule.count;
   const crate=!crateDay().free;
   $("open-daily").classList.toggle("available",available||crate);
-  $("daily-sub").textContent=crate?"Бесплатный ящик ждёт":available?"Забери 120 жетонов за задание":d.claimed?"Задание выполнено":rule.text+": "+d.count+" из "+rule.count;
+  const adCrates=rewardAvailable()?CRATE_ADS-crateDay().ads:0;
+  $("daily-sub").textContent=crate?(adCrates?"Ящик бесплатно и ещё "+adCrates+" за ролики":"Бесплатный ящик ждёт"):available?"Забери 120 жетонов за задание":adCrates?"Ящики за ролики: "+adCrates:d.claimed?"Задание выполнено":rule.text+": "+d.count+" из "+rule.count;
   $("report-text").textContent=d.claimed?"Задание дня выполнено":available?"Задание дня выполнено":"Задание дня. "+rule.text+": "+d.count+" из "+rule.count;
   $("collect-report").hidden=!available;
 }
